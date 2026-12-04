@@ -164,6 +164,10 @@ number of inbound links and Lighthouse scores.
   check layout changes with `npm run test:viewports` (20 sizes, both orientations) on the built site.
 - Scroll effects (D89): write transform/opacity straight onto the element that moves, only when the value changed; never
   set custom properties on a whole section per frame, never read layout inside a scroll frame. Check with `scripts/scroll-perf.mjs`.
+- One scroll, one section (D93): the home page's first three sections hand over by themselves once the reader scrolls
+  out of one (a glide on mouse/trackpad/keys, the browser's scroll snapping on touch); never leave a fade waiting for a second
+  scroll. Anything that steps through the scroll by script loads the page with `?handover=scrub`. Check with `scripts/handover-probe.mjs`.
+- No hard line between light sections (D94): Mist dissolves into white over `--band-blend`. Menu links stand at the right (D95).
 - The clinic treats every skin type and tone (owner, DECISIONS D82): never describe its care as being "for brown
   and Black skin"; that phrase is for guides explaining what differs on darker skin.
 - Do not deploy. Local only.

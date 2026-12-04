@@ -30,7 +30,22 @@
  *   every element in it was restyled on every scroll frame (2.2s of style work on a slowed phone over one
  *   scroll down the page). Opacity and transform are drawn by the compositor, without layout or paint.
  *
- *   NEVER STILL. While a section is held, its words and picture drift slowly against each other with the
+ *   ONE SCROLL, ONE SECTION (owner, D93). A hand-over never waits half-way for a second scroll: once the
+ *   reader scrolls out of a section, the page carries itself to the next one (or back, scrolling up).
+ *   The swap is still drawn from the scroll position, so the words, the grounds, the 3D and the staircase
+ *   all stay in step; only who moves the scroll changed. Two ways, by the kind of device:
+ *     - mouse, trackpad, keyboard ("glide"): the script takes the scroll through the hand-over in about a
+ *       second (through Lenis once it has loaded), ignores the wheel meanwhile and swallows what is left of
+ *       the same swipe afterwards, so one swipe never runs through two sections.
+ *     - touch ("snap"): the browser's own scroll snapping. The resting places are invisible boxes
+ *       (`.fade-snap`); a section taller than the screen gets a box as tall as itself, so it scrolls freely
+ *       inside and snaps only when left. Snapping is switched on only around the sequence (on `<html>`,
+ *       `data-fade-snap`), so the rest of the page scrolls as it always did.
+ *   A section taller than the screen is still read in full first; the hand-over starts where it ends.
+ *   `?handover=scrub` switches both off and leaves the swap under the scroll, for the probes and tests
+ *   that step through it.
+ *
+ *   NEVER STILL. While a section hands over, its words and picture drift against each other with the
  *   scroll and the hero's 3D turns (the scene reads `stage.__seq`). (A rail of three dots at the right
  *   edge was tried and removed at the owner's request.)
  *
@@ -143,23 +158,76 @@
   .fade-seq[data-on] > .fade-step[data-faded='next'] > * {
     translate: 0 100vh;
   }
+  .fade-seq {
+    position: relative;
+  }
+  /* The sequence ends on Mist (the staircase) and the next section is white. No line between them (owner,
+     D94): Mist straddles the join, clear at the top, solid on the join, clear again at the foot. The part
+     above the join lies over the staircase, so its last lines, its floor ring and its ground all dissolve;
+     the part below lies on the next section's ground, under its words. Both scroll with the page; while
+     the staircase is held they are below the screen. */
+  .fade-seq::before,
+  .fade-seq::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+  }
+  .fade-seq::after {
+    bottom: 0;
+    height: calc(var(--band-blend) * 0.6);
+    z-index: calc(var(--z-content) + 1);
+    background: linear-gradient(180deg, transparent, var(--mist));
+  }
+  .fade-seq::before {
+    top: 100%;
+    height: var(--band-blend);
+    z-index: var(--z-canvas);
+    background: linear-gradient(180deg, var(--mist), transparent);
+  }
+  /* One scroll, one section on touch screens (D93): the browser snaps the scroll to the resting places.
+     The boxes are placed by the script and draw nothing. `always` stops a hard flick at the next section
+     instead of letting it fly through two. */
+  .fade-seq > .fade-snap {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+  html[data-fade-snap] {
+    scroll-snap-type: y mandatory;
+  }
 </style>
 
 <script>
   type Stage = HTMLElement & { __fade?: number; __seq?: number };
-  type Lenis = { scrollTo(y: number, o?: { immediate?: boolean }): void };
+  type Lenis = {
+    isStopped?: boolean;
+    reset?(): void;
+    scrollTo(y: number, o?: { immediate?: boolean; force?: boolean; lock?: boolean; duration?: number; easing?: (t: number) => number; onComplete?: () => void }): void;
+  };
+  type Mode = 'scrub' | 'glide' | 'snap';
 
   /* Lengths as shares of the screen's height */
   const HANDOVER = 0.5; // must match --handover
-  const DWELL_FIRST = 0.42; // the hero has been on screen since the page opened
-  const DWELL = 0.55;
   /* The swap, as shares of the hand-over: out, then in, never both (D89). The outgoing section holds, then
      drops quickly (ease-in); the incoming one arrives quickly, then settles (ease-out). That keeps the
      moment where neither is clearly visible to a few frames, without the two ever showing together. */
-  const OUT_START = 0.12;
+  const OUT_START = 0.1;
   const OUT_END = 0.48;
   const IN_START = 0.5;
   const IN_END = 0.82;
+  /* One scroll, one section (D93) */
+  const GLIDE_MS = 1000; // a whole hand-over carried by the script (1500 was tried and undone at the owner's request)
+  const EDGE = 4; // px either side of a resting place that still count as resting there
+  const COOL_MS = 220; // after arriving, the wheel is ignored this long whatever it sends
+  const WHEEL_LED = 900; // a scroll counts as the reader's own wheel this long after the last wheel event
+  // quick to answer, soft to arrive: the swap is over by about 60% of the time, the rest is settling
+  const glideEase = (t: number) => {
+    const a = t ** 1.6;
+    return a / (a + (1 - t) ** 2.6);
+  };
 
   function initFadeSequence(root: HTMLElement) {
     const steps = [...root.querySelectorAll<HTMLElement>(':scope > .fade-step')];
@@ -187,11 +255,40 @@
     const touched = new Set<HTMLElement>();
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const tall = window.matchMedia('(min-height: 37.5em)');
+    const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const scrubOnly = new URLSearchParams(location.search).get('handover') === 'scrub';
+    // snapping is used only by browsers recent enough to size the held windows in svh; they all let a box
+    // taller than the screen scroll freely inside (older ones snapped it to its top and would hold the page)
+    const canSnap = typeof CSS !== 'undefined' && CSS.supports('height', '100svh') && CSS.supports('scroll-snap-stop', 'always');
     const last = steps.length - 1;
-    const geo = steps.map(() => ({ lead: 0, overflow: 0, dwell: 0, len: 0 }));
+    // top: where the step starts, from the top of the sequence. dwell: see `slack`.
+    const geo = steps.map(() => ({ top: 0, lead: 0, overflow: 0, dwell: 0, len: 0 }));
     let T = 0;
     let enabled = false;
     let frame = 0;
+    /* One scroll, one section (D93). `zones` are the hand-overs as page positions: `from` is where the
+       outgoing section has been read to its end, `to` where the incoming one rests. Between them the page
+       never stops. */
+    let mode: Mode = 'scrub';
+    let zones: { from: number; to: number }[] = [];
+    let marks: HTMLElement[] = [];
+    let slack = 0;
+    let tailTop = 0;
+    let snapEnd = 0;
+    let snapping = false;
+    let gliding = false;
+    let glideFrame = 0;
+    let glideGuard = 0;
+    let cooling = false;
+    let coolUntil = 0;
+    let wheelAt = -1e9;
+    let wheelAbs = 0;
+    let lastY = window.scrollY;
+    let dir = 1;
+    let touching = false;
+    let dragging = false;
+    let scrollAt = 0;
+    let idleTimer = 0;
     let written = new WeakMap<HTMLElement, { opacity?: string; transform?: string }>();
 
     const clamp = (t: number) => Math.min(1, Math.max(0, t));
@@ -239,8 +336,10 @@
       relayer();
       const V = views[0]?.clientHeight || window.innerHeight;
       T = Math.round(V * HANDOVER);
+      let at = 0;
       steps.forEach((step, i) => {
         const g = geo[i];
+        g.top = at;
         g.lead = i === 0 ? 0 : T;
         if (i === last || !bands[i]) {
           // a section that pins itself starts its own show after the hand-over
@@ -248,10 +347,39 @@
           return;
         }
         g.overflow = Math.max(0, bands[i]!.offsetHeight - V);
-        g.dwell = Math.round(V * (i === 0 ? DWELL_FIRST : DWELL));
+        g.dwell = mode === 'snap' && g.overflow > 0 ? slack : 0;
         g.len = g.lead + g.overflow + g.dwell + T;
         step.style.setProperty('--len', `${g.len}px`);
+        at += g.lead + g.overflow + g.dwell;
       });
+      const origin = Math.round(root.getBoundingClientRect().top + window.scrollY);
+      zones = geo.slice(0, last).map((g) => {
+        const from = origin + g.top + g.lead + g.overflow;
+        return { from, to: from + g.dwell + T };
+      });
+      if (mode === 'snap') {
+        /* The resting places, as boxes the browser snaps to. The page keeps room for the navigation bar
+           when it scrolls something into view (scroll-padding), and snapping lines boxes up with that inset
+           edge, so each box starts that much lower and the page itself comes to rest where it should.
+           A section taller than the screen gets a box as tall as what is read by scrolling: inside it the
+           browser scrolls freely and snaps only on the way out. The last box runs to the end of the page
+           (`fitTail`), so the staircase and everything after it scroll freely and no place below the
+           sequence is ever refused: a link to a section far down, or the browser putting the reader back
+           where they were, lands where it should. */
+        const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+        marks.forEach((m, i) => {
+          const g = geo[i];
+          m.style.top = `${(i === 0 ? -origin : g.top + g.lead) + pad}px`;
+          if (i !== last) m.style.height = `${Math.max(1, (i === 0 ? origin : 0) + V + g.overflow + g.dwell - pad)}px`;
+        });
+        tailTop = origin + geo[last].top + T + pad;
+        fitTail();
+        // Snapping is also switched off part-way down the last section, where the scroll is free on both
+        // sides of the switch: a browser that did not honour the last box could still never hold the reader.
+        const cover = root.offsetHeight - (geo[last].top + T) - V;
+        snapEnd = origin + geo[last].top + T + Math.min(V * 0.75, Math.max(24, cover * 0.5));
+      }
+      syncSnap();
       window.dispatchEvent(new Event('fadeseq:measure'));
     };
 
@@ -309,6 +437,214 @@
     const onScroll = () => {
       if (frame) cancelAnimationFrame(frame);
       update();
+      follow();
+    };
+
+    /* ---------- One scroll, one section (D93) ---------- */
+    const lenisNow = () => (window as Window & { __lenis?: Lenis }).__lenis;
+    const zoneAt = (y: number) => zones.find((z) => y > z.from + EDGE && y < z.to - EDGE);
+    // the last box ends where the page ends, however the page's length changes (an answer opened, a font arriving)
+    const fitTail = () => {
+      const m = marks[last];
+      if (!m) return;
+      const end = Math.max(document.body.getBoundingClientRect().bottom, document.documentElement.getBoundingClientRect().bottom) + window.scrollY;
+      m.style.height = `${Math.max(1, end - tailTop)}px`;
+    };
+    const tailObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fitTail) : null;
+    const syncSnap = () => {
+      const want = mode === 'snap' && window.scrollY < snapEnd;
+      if (want !== snapping) document.documentElement.toggleAttribute('data-fade-snap', (snapping = want));
+    };
+    const land = () => {
+      if (!gliding) return;
+      gliding = false;
+      window.clearTimeout(glideGuard);
+      // what is left of the swipe that started this must not start the next one
+      cooling = true;
+      coolUntil = performance.now() + COOL_MS;
+      lastY = window.scrollY;
+    };
+    const stopGlide = () => {
+      if (!gliding) return;
+      gliding = false;
+      cancelAnimationFrame(glideFrame);
+      window.clearTimeout(glideGuard);
+      lenisNow()?.reset?.();
+    };
+    /* Carry the scroll to a resting place. Through Lenis when it is there (it owns the scroll position on
+       these devices and would fight any other writer); before it has loaded, a plain timed scroll. */
+    const glide = (to: number) => {
+      const from = window.scrollY;
+      if (gliding || Math.abs(to - from) < 1) return;
+      gliding = true;
+      const ms = Math.round(GLIDE_MS * Math.min(1, Math.max(0.35, Math.abs(to - from) / (T || 1))));
+      const lenis = lenisNow();
+      if (lenis && !lenis.isStopped) {
+        lenis.reset?.();
+        lenis.scrollTo(to, { duration: ms / 1000, easing: glideEase, lock: true, force: true, onComplete: land });
+        glideGuard = window.setTimeout(land, ms + 500);
+        return;
+      }
+      const t0 = performance.now();
+      const step = (now: number) => {
+        if (!gliding) return;
+        const t = clamp((now - t0) / ms);
+        window.scrollTo({ top: from + (to - from) * glideEase(t), behavior: 'instant' });
+        if (t < 1) glideFrame = requestAnimationFrame(step);
+        else land();
+      };
+      glideFrame = requestAnimationFrame(step);
+    };
+    /* The page has come to rest. Inside a hand-over (a keyboard jump, a dragged scrollbar, a restored
+       scroll position, a browser that did not snap), finish it the way the scroll was going. */
+    const settle = () => {
+      if (!enabled || mode === 'scrub' || gliding || touching || dragging) return;
+      const z = zoneAt(window.scrollY);
+      if (!z) return;
+      const to = dir > 0 ? z.to : z.from;
+      if (mode === 'glide') glide(to);
+      else window.scrollTo({ top: to, behavior: 'smooth' });
+    };
+    const idle = () => {
+      idleTimer = 0;
+      const need = mode === 'snap' ? 240 : 140;
+      const quiet = performance.now() - scrollAt;
+      if (quiet < need) idleTimer = window.setTimeout(idle, need - quiet + 8);
+      else settle();
+    };
+    const arm = () => {
+      scrollAt = performance.now();
+      if (!idleTimer && mode !== 'scrub') idleTimer = window.setTimeout(idle, 160);
+    };
+    // on every scroll event, after the layers are written
+    const follow = () => {
+      if (mode === 'scrub') return;
+      const y = window.scrollY;
+      if (y !== lastY) {
+        dir = y > lastY ? 1 : -1;
+        lastY = y;
+      }
+      if (mode === 'snap') syncSnap();
+      else if (!gliding && !touching && !dragging && performance.now() - wheelAt < WHEEL_LED) {
+        // the reader's wheel has taken the page into a hand-over: carry it through
+        const z = zoneAt(y);
+        if (z) glide(dir > 0 ? z.to : z.from);
+      }
+      arm();
+    };
+    /* The wheel, before Lenis sees it. While the page is being carried, and for what is left of the same
+       swipe afterwards (a trackpad keeps sending smaller and smaller steps for a second or more), the
+       wheel is ignored. A new swipe shows as a pause, a step that grows, or a full notch of a mouse wheel. */
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.deltaY === 0) return;
+      const now = performance.now();
+      const abs = Math.abs(e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
+      const tail = now - wheelAt < 180 && abs < 90 && abs <= wheelAbs * 1.5 + 3;
+      wheelAt = now;
+      wheelAbs = abs;
+      if (gliding || (cooling && (now < coolUntil || tail))) {
+        if (e.cancelable) e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      cooling = false;
+    };
+    /* Keys that scroll. One press goes through a hand-over; a press that would jump from the middle of a
+       section over its hand-over stops at the section's end first. */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('input, textarea, select, [contenteditable]')) return;
+      const page = (views[0]?.clientHeight || window.innerHeight) * 0.9;
+      let d = 0;
+      let reach = 0; // how far the browser would scroll for this key
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        d = e.key === 'ArrowDown' ? 1 : -1;
+        reach = 60;
+      } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+        d = e.key === 'PageDown' ? 1 : -1;
+        reach = page;
+      } else if (e.key === ' ' && !el?.closest('a, button, summary, [role="button"]')) {
+        d = e.shiftKey ? -1 : 1;
+        reach = page;
+      }
+      if (!d) return;
+      const y = window.scrollY;
+      const z =
+        d > 0
+          ? zones.find((z) => y < z.to - EDGE && y + reach > z.from + EDGE)
+          : [...zones].reverse().find((z) => y > z.from + EDGE && y - reach < z.to - EDGE);
+      if (!z) return;
+      e.preventDefault();
+      if (gliding) return;
+      const inside = d > 0 ? y >= z.from - EDGE : y <= z.to + EDGE;
+      glide(inside ? (d > 0 ? z.to : z.from) : d > 0 ? z.from : z.to);
+    };
+    // a finger on the screen, or the mouse holding the scrollbar: the reader is moving the page, wait
+    const onTouch = (e: TouchEvent) => {
+      touching = e.touches.length > 0;
+      if (!touching) arm();
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      window.removeEventListener('mousemove', onMove);
+      arm();
+    };
+    const onMove = (e: MouseEvent) => {
+      if (!e.buttons) onUp();
+    };
+    const onDown = (e: MouseEvent) => {
+      if (e.target !== document.documentElement || e.clientX < document.documentElement.clientWidth) return;
+      dragging = true;
+      window.addEventListener('mousemove', onMove, { passive: true });
+    };
+    const enter = () => {
+      if (mode === 'scrub') return;
+      window.addEventListener('touchstart', onTouch, { passive: true });
+      window.addEventListener('touchend', onTouch, { passive: true });
+      window.addEventListener('touchcancel', onTouch, { passive: true });
+      if (mode === 'glide') {
+        document.addEventListener('wheel', onWheel, { passive: false, capture: true });
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('mousedown', onDown, { passive: true });
+        window.addEventListener('mouseup', onUp, { passive: true });
+        return;
+      }
+      /* The held windows are as tall as the screen with the browser's bars showing; with the bars away the
+         screen is taller by `slack`. A section taller than the screen holds that much longer before it hands
+         over, and its box is that much taller, so its last lines can be read to the end with the bars away
+         and nothing has begun to fade wherever the browser lets the page rest with them showing. */
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
+      document.body.append(probe);
+      slack = Math.min(160, Math.max(0, probe.offsetHeight - (views[0]?.clientHeight || probe.offsetHeight)));
+      probe.remove();
+      marks = steps.map(() => {
+        const m = document.createElement('div');
+        m.className = 'fade-snap';
+        root.append(m);
+        return m;
+      });
+      tailObserver?.observe(document.body);
+    };
+    const leave = () => {
+      stopGlide();
+      window.clearTimeout(idleTimer);
+      idleTimer = 0;
+      window.removeEventListener('touchstart', onTouch);
+      window.removeEventListener('touchend', onTouch);
+      window.removeEventListener('touchcancel', onTouch);
+      document.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('mousemove', onMove);
+      tailObserver?.disconnect();
+      marks.forEach((m) => m.remove());
+      marks = [];
+      slack = 0;
+      cooling = touching = dragging = false;
     };
     const onResize = () => {
       measure();
@@ -329,10 +665,12 @@
         const offset = el.getBoundingClientRect().top - bands[i]!.getBoundingClientRect().top;
         inside = Math.min(g.overflow, Math.max(0, offset - V * 0.35));
       }
-      const y = Math.round(top + g.lead + inside + 2);
-      const lenis = (window as Window & { __lenis?: Lenis }).__lenis;
-      if (lenis) lenis.scrollTo(y, { immediate: true });
-      else window.scrollTo(0, y);
+      const y = Math.round(top + g.lead + inside);
+      stopGlide();
+      const lenis = lenisNow();
+      if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
+      else window.scrollTo({ top: y, behavior: 'instant' });
+      lastY = y;
       update();
     };
     const onFocus = (e: FocusEvent) => reveal(e.target as Element);
@@ -368,6 +706,14 @@
     const apply = () => {
       enabled = !still.matches && tall.matches;
       root.toggleAttribute('data-on', enabled);
+      const next: Mode = !enabled || scrubOnly ? 'scrub' : fine.matches ? 'glide' : canSnap ? 'snap' : 'scrub';
+      if (next !== mode) {
+        leave();
+        mode = next;
+        enter();
+      }
+      if (enabled) root.dataset.handover = mode;
+      else delete root.dataset.handover;
       if (enabled) {
         warm();
         window.addEventListener('scroll', onScroll, { passive: true });
@@ -375,6 +721,7 @@
         window.addEventListener('hashchange', onHash);
         root.addEventListener('focusin', onFocus);
         bands.forEach((b) => b && observer?.observe(b));
+        observer?.observe(steps[last]); // its length decides where snapping is switched off
         measure();
         update();
         onHash();
@@ -386,6 +733,8 @@
         observer?.disconnect();
         [...touched].forEach(release);
         written = new WeakMap();
+        zones = [];
+        syncSnap();
         steps.forEach((step, i) => {
           ['--len', '--spiral-lead'].forEach((v) => step.style.removeProperty(v));
           step.removeAttribute('data-faded');
@@ -400,6 +749,7 @@
     };
     still.addEventListener('change', apply);
     tall.addEventListener('change', apply);
+    fine.addEventListener('change', apply);
     apply();
   }
   document.querySelectorAll<HTMLElement>('[data-fade-seq]').forEach((el) => initFadeSequence(el));

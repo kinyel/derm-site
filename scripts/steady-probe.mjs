@@ -8,7 +8,10 @@ const [w, h] = size.split('x').map(Number);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: w < 1024, isMobile: w < 1024 });
 const page = await ctx.newPage();
-await page.goto(url, { waitUntil: 'load' });
+// handover=scrub: stepped through by script, 20px at a time (D93)
+const target = new URL(url);
+target.searchParams.set('handover', 'scrub');
+await page.goto(target.href, { waitUntil: 'load' });
 await page.waitForTimeout(8000);
 // hide everything but the 3D canvas so only the marks and the portrait are in the picture
 await page.addStyleTag({ content: '.fade-view, .fade-bg, .nav, .dock { visibility: hidden !important; }' });

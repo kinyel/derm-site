@@ -23,6 +23,12 @@ if (!/^https?:/.test(target)) {
   server = await serveDist(await freePort(4600));
   url = `${server.url}${target}`;
 }
+// hold:<y> parks the page at a scroll position; on the home page that needs the hand-overs left under the scroll (D93)
+if (plan.startsWith('hold:')) {
+  const held = new URL(url);
+  held.searchParams.set('handover', 'scrub');
+  url = held.href;
+}
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu-rasterization', '--ignore-gpu-blocklist'] });

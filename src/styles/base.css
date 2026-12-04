@@ -245,8 +245,29 @@
   .band--reading {
     --band-bg: var(--grad-reading);
   }
+  /* Mist never ends on a line (owner, D94): it dissolves into the white surface above and below it. The
+     first band of a page starts under the navigation bar, so its top stays Mist; before a Night band the
+     edge is a deliberate change of colour and stays too. (A script element can sit between two bands.) */
   .band--mist {
-    --band-bg: var(--grad-mist);
+    --mist-top: var(--white);
+    --mist-end: var(--white);
+    --band-bg: linear-gradient(
+      180deg,
+      var(--mist-top) 0,
+      var(--mist) min(var(--band-blend), 40%),
+      var(--mist) calc(100% - min(var(--band-blend), 40%)),
+      var(--mist-end) 100%
+    );
+  }
+  .band--mist.band--first,
+  .band--night + .band--mist,
+  .band--night + script + .band--mist {
+    --mist-top: var(--mist);
+  }
+  .band--mist:has(+ .band--night),
+  .band--mist:has(+ script + .band--night),
+  .band--mist:has(+ script + script + .band--night) {
+    --mist-end: var(--mist);
   }
   .band--tight {
     padding-block: var(--space-xl);

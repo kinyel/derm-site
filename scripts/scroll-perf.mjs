@@ -23,7 +23,8 @@ const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gp
 const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: w < 1024 });
 const page = await ctx.newPage();
 const cdp = await ctx.newCDPSession(page);
-await page.goto(`${server.url}${url}?tier=${tier}`, { waitUntil: 'load' });
+// handover=scrub: the scroll below is written by script, 14px a frame; snapping would send it back (D93)
+await page.goto(`${server.url}${url}?tier=${tier}&handover=scrub`, { waitUntil: 'load' });
 await page.evaluate(() => document.fonts.ready);
 await page.waitForTimeout(2500);
 await cdp.send('Performance.enable');

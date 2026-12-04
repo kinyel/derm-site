@@ -26,6 +26,8 @@
 >   checks every page for sideways scroll at phone widths. `screencast.mjs … load` / `hold:<y>` record the page load or
 >   a held position; `node scripts/frame-jumps.mjs <dir>` flags frames that jump. The home hero's composition lives in
 >   `src/scenes/hero-layout.ts` (D91): scene, poster and poster CSS must agree, an e2e test checks it.
+> - `node scripts/handover-probe.mjs <url> [WxH] [wheel|touch|keys]` scrolls the home page like a person (one notch, one
+>   swipe, one key) and prints where it rests each time (D93): never part-way through a hand-over.
 > - `node scripts/fade-probe.mjs <outDir> "<url>?tier=2" [WxH]` steps through the home page's fade sequence;
 >   `node scripts/return-probe.mjs <outDir> "<url>?tier=2" [WxH]` scrolls away and back and checks the hero 3D still moves;
 >   `npm run test:cls` scans every page for layout shift with the fonts held back.
@@ -38,8 +40,12 @@
 
 ## Owner feedback received during the build (must be kept)
 
-Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D92.
+Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D95.
 
+0e. **One scroll, one section; no hard lines; menu at the right (D93–D95)**: a hand-over between the first three home sections
+   never waits half-way for a second scroll (glide on mouse/trackpad/keys, the browser's snapping on touch); probes and tests
+   that step through the scroll must load the page with `?handover=scrub`. Mist sections dissolve into the white ones beside
+   them (`--band-blend`). The five menu links stand at the right of the bar.
 0. **The clinic is in Victoria Island (Oniru), not Lagos Island** (D71). Never write that it is on or in Lagos Island, or
    "between" Victoria Island and Lekki. "Dermatologist in Lagos" (home) and "dermatologist in Lagos Island" (location page,
    as an area served) must both stay targeted; the lint and keyword tests enforce this. The location page is

@@ -11,7 +11,10 @@ const ctx = await browser.newContext({ viewport: { width: w, height: h }, device
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto(url, { waitUntil: 'load' });
+// handover=scrub: stepped through by script, so the page must not carry itself to the next section (D93)
+const target = new URL(url);
+target.searchParams.set('handover', 'scrub');
+await page.goto(target.href, { waitUntil: 'load' });
 await page.waitForTimeout(7000);
 const info = await page.evaluate(() => {
   const steps = [...document.querySelectorAll('.fade-step')];

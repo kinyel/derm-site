@@ -572,10 +572,11 @@
     .nav__actions {
       display: flex;
     }
+    /* the five links stand at the right of the bar, beside the phone and booking buttons (owner, D95) */
     .nav__panel {
       flex: 1;
       display: flex;
-      justify-content: center;
+      justify-content: flex-end;
     }
     .nav__list {
       display: flex;

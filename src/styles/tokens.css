@@ -171,6 +171,7 @@
     --nav-h: 4.5rem;
     --nav-top: 0rem;
     --nav-clear: var(--nav-h);
+    --band-blend: clamp(4.5rem, 14vh, 9rem); /* how far a Mist surface takes to dissolve into the white one beside it (D94) */
     --seam-h: 0px; /* sections meet on a straight edge (D62); kept as a token so layouts that add it still compute */
     --tap: 2.75rem; /* 44px minimum touch target */
     --btn-h: 3rem; /* 48px phone */

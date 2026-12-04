@@ -151,7 +151,8 @@ test.describe('home hand-over: one section on screen at a time (D90)', () => {
     test(`home (${label}): two sections' words are never drawn together`, async ({ browser }) => {
       const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: mobile, isMobile: mobile });
       const page = await ctx.newPage();
-      await page.goto('/?tier=0', { waitUntil: 'load' });
+      // handover=scrub leaves the swap under the scroll, so every stage of it can be looked at (D93)
+      await page.goto('/?tier=0&handover=scrub', { waitUntil: 'load' });
       await settle(page);
       const end = await page.evaluate(() => {
         const steps = [...document.querySelectorAll<HTMLElement>('.fade-step')];
@@ -181,6 +182,156 @@ test.describe('home hand-over: one section on screen at a time (D90)', () => {
         if (drawn.filter((o) => o > 0.04).length > 1) clashes.push(`y=${y}: ${drawn.map((o) => o.toFixed(2)).join(' / ')}`);
       }
       expect(clashes, 'scroll positions where two sections show words at once').toEqual([]);
+      await ctx.close();
+    });
+  }
+});
+
+/* One scroll, one section (owner, D93). A hand-over never waits half-way for a second scroll: one wheel
+   notch, one key press or one swipe takes the page to the next section and stops there. Scrolled the way a
+   person scrolls (a real wheel event, a real touch gesture), then the page is left alone until it is still. */
+test.describe('home hand-over: one scroll, one section (D93)', () => {
+  const places = (page: Page) =>
+    page.evaluate(() => {
+      const steps = [...document.querySelectorAll<HTMLElement>('.fade-step')];
+      const V = document.querySelector<HTMLElement>('.fade-view')!.clientHeight;
+      return steps.map((s, i) => {
+        const band = s.querySelector<HTMLElement>(':scope > .fade-view > *');
+        const from = Math.round(s.getBoundingClientRect().top + scrollY) + (i === 0 ? 0 : Math.round(V * 0.5));
+        return { from, to: from + Math.max(0, (band?.offsetHeight ?? V) - V) };
+      });
+    });
+  const still = async (page: Page) => {
+    let prev = -1;
+    for (let same = 0, n = 0; same < 6 && n < 80; n++) {
+      await page.waitForTimeout(60);
+      const y = await page.evaluate(() => Math.round(scrollY));
+      same = y === prev ? same + 1 : 0;
+      prev = y;
+    }
+    return prev;
+  };
+  const section = (rests: { from: number; to: number }[], y: number) => rests.findIndex((p) => y >= p.from - 4 && y <= p.to + 4);
+
+  for (const how of ['wheel', 'keys'] as const) {
+    test(`desktop (${how}): each scroll goes to the next section and stops there`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await ctx.newPage();
+      await page.goto('/?tier=0', { waitUntil: 'load' });
+      await settle(page);
+      await expect(page.locator('[data-fade-seq]')).toHaveAttribute('data-handover', 'glide');
+      const rests = await places(page);
+      await page.mouse.move(720, 450);
+      const go = (dir: number) => (how === 'wheel' ? page.mouse.wheel(0, dir * 100) : page.keyboard.press(dir > 0 ? 'ArrowDown' : 'ArrowUp'));
+      const seen: number[] = [];
+      for (const dir of [1, 1, -1, -1]) {
+        await go(dir);
+        seen.push(section(rests, await still(page)));
+      }
+      expect(seen, 'the section the page rests on after each scroll').toEqual([1, 2, 1, 0]);
+      await ctx.close();
+    });
+  }
+  test('desktop: a trackpad flick with a long tail moves one section, not two', async ({ browser }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto('/?tier=0', { waitUntil: 'load' });
+    await settle(page);
+    const rests = await places(page);
+    // a short push, then momentum that fades over two to three seconds, one event a frame
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const t0 = performance.now();
+          const tick = () => {
+            const t = performance.now() - t0;
+            const v = t < 120 ? 300 * (t / 120) : 300 * Math.pow(0.998, t - 120);
+            if (t > 120 && v < 0.6) return done();
+            document.body.dispatchEvent(new WheelEvent('wheel', { deltaY: Math.max(1, Math.round(v)), bubbles: true, cancelable: true }));
+            requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+    );
+    expect(section(rests, await still(page))).toBe(1);
+    await ctx.close();
+  });
+  for (const [label, width, height] of [['small phone', 375, 667], ['phone', 390, 844], ['tablet', 768, 1024]] as const) {
+    test(`${label}: a swipe never leaves the page part-way through a hand-over`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+      const page = await ctx.newPage();
+      await page.goto('/?tier=0', { waitUntil: 'load' });
+      await settle(page);
+      await expect(page.locator('[data-fade-seq]')).toHaveAttribute('data-handover', 'snap');
+      const rests = await places(page);
+      const last = rests.length - 1;
+      const cdp = await ctx.newCDPSession(page);
+      const swipe = (dir: number, distance: number, flick: boolean) =>
+        cdp.send('Input.synthesizeScrollGesture', { x: Math.round(width / 2), y: Math.round(height * (dir > 0 ? 0.7 : 0.3)), yDistance: -dir * distance, speed: flick ? 1200 : 260, gestureSourceType: 'touch', preventFling: !flick });
+      const seen: string[] = [];
+      // a flick down from the top goes to the second section; a slow short drag from there comes to rest
+      // inside it or goes on; flicks back up return; nothing ever rests between two sections
+      for (const [dir, distance, flick] of [[1, 220, true], [1, 90, false], [1, 240, true], [1, 240, true], [-1, 240, true], [-1, 240, true], [-1, 240, true], [-1, 240, true]] as const) {
+        await swipe(dir, distance, flick);
+        const y = await still(page);
+        const at = section(rests, y);
+        seen.push(at >= 0 ? String(at) : y > rests[last].from ? String(last) : `between sections at y=${y}`);
+      }
+      expect(seen.filter((s) => s.startsWith('between')), 'rests part-way through a hand-over').toEqual([]);
+      expect(seen[0], 'one flick from the top').toBe('1');
+      expect(seen[seen.length - 1], 'back at the top').toBe('0');
+      // well below the sequence the page scrolls as it always did
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight * 0.6));
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollSnapType)).toBe('none');
+      await ctx.close();
+    });
+  }
+});
+
+/* Mist surfaces dissolve into the white ones beside them (owner, D94): no section on the home page starts or
+   ends on a line between pale blue and white. Read from the drawn page: the colour just above and just below
+   every join between two sections must be the same. */
+test.describe('sections blend into each other (D94)', () => {
+  for (const [label, width, height, mobile] of [['desktop', 1440, 900, false], ['phone', 390, 844, true]] as const) {
+    test(`home (${label}): no hard line between a pale blue section and a white one`, async ({ browser }) => {
+      const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 });
+      const page = await ctx.newPage();
+      await page.goto('/?tier=0&handover=scrub', { waitUntil: 'load' });
+      await settle(page);
+      const joins = await page.evaluate(() => {
+        const light = (el: Element) => !el.classList.contains('band--night');
+        const bands = [...document.querySelectorAll<HTMLElement>('main > .band')];
+        const first = bands[0];
+        const out = [{ name: 'under the staircase', y: Math.round(first.getBoundingClientRect().top + scrollY) }];
+        bands.slice(1).forEach((b, i) => {
+          if (light(b) && light(bands[i])) out.push({ name: b.getAttribute('aria-labelledby') ?? 'band', y: Math.round(b.getBoundingClientRect().top + scrollY) });
+        });
+        return out;
+      });
+      const lines: string[] = [];
+      for (const join of joins) {
+        await page.evaluate((y) => window.scrollTo(0, y), join.y - Math.round(height / 2));
+        await page.waitForTimeout(250);
+        const at = await page.evaluate((y) => Math.round(y - scrollY), join.y);
+        // a strip at the left edge of the page, where there is only ground
+        const shot = await page.screenshot({ clip: { x: 2, y: at - 3, width: 4, height: 6 } });
+        const px = await page.evaluate(async (b64) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await img.decode();
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const g = c.getContext('2d')!;
+          g.drawImage(img, 0, 0);
+          const d = g.getImageData(1, 0, 1, img.height).data;
+          return [...Array(img.height)].map((_, r) => [d[r * 4], d[r * 4 + 1], d[r * 4 + 2]]);
+        }, shot.toString('base64'));
+        const jump = Math.max(...px.slice(1).map((p, r) => Math.max(...p.map((v, k) => Math.abs(v - px[r][k])))));
+        if (jump > 2) lines.push(`${join.name}: colour jumps by ${jump} at the join`);
+      }
+      expect(lines).toEqual([]);
       await ctx.close();
     });
   }

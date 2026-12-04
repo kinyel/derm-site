@@ -160,7 +160,8 @@ async function run(pageKey, sizeKey) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
   page.on('console', (m) => m.type() === 'error' && !/Failed to load resource/.test(m.text()) && errors.push(m.text().slice(0, 160)));
-  await page.goto(`${base}${PAGES[pageKey]}?tier=${tier}`, { waitUntil: 'load', timeout: 60000 });
+  // handover=scrub: this audit steps through the scroll, so the home page's hand-overs stay under it (D93)
+  await page.goto(`${base}${PAGES[pageKey]}?tier=${tier}&handover=scrub`, { waitUntil: 'load', timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(tier === '0' ? 900 : 3200);
   const total = await page.evaluate(() => document.documentElement.scrollHeight);
