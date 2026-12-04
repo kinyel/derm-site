@@ -52,7 +52,7 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
           <ol class="spiral__menu" role="list" data-fade="text">
             {
               items.map((it, i) => (
-                <li class="spiral__entry" data-spiral-link>
+                <li class="spiral__entry" data-spiral-link style={`--i:${i}`}>
                   <h3 class="spiral__entry-title">
                     <a class="spiral__entry-head" href={it.href}>
                       <span class="spiral__num">{nn(i)}</span>
@@ -462,15 +462,34 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
         translate var(--dur-ui) var(--ease-out),
         height var(--dur-ui) var(--ease-out);
     }
+    /* The lines between the entries step out like a staircase (owner, D96): the one above the first entry
+       is the shortest, each one below reaches further, and the last runs the full width. The shortest still
+       reaches past the first title at its grown size. Drawn as a background in the border's own row (the
+       border stays, clear, so no row changes height); a line of its own would need the entry to be a
+       positioned box, and the entries are not: each one's text is placed against the whole list. */
     .spiral[data-on] .spiral__entry {
       position: static;
       padding-block: 0.6rem;
       padding-inline-start: var(--space-s);
+      --stair-min: min(100%, max(55%, 20rem));
+      --stair: calc(var(--stair-min) + (100% - var(--stair-min)) * var(--i) / var(--count));
+      border-color: transparent;
+      background: linear-gradient(var(--rule), var(--rule)) 0 0 / var(--stair) 1px no-repeat border-box;
+    }
+    .spiral[data-on] .spiral__entry:last-child {
+      background:
+        linear-gradient(var(--rule), var(--rule)) 0 0 / var(--stair) 1px no-repeat border-box,
+        linear-gradient(var(--rule), var(--rule)) 0 100% / 100% 1px no-repeat border-box;
     }
     .spiral[data-on] .spiral__entry-head {
       font-size: var(--step-1);
       color: var(--ink-soft);
       transition: color var(--dur-ui) var(--ease-out);
+    }
+    /* The title grows as its turn comes (owner, D96). The script scales it with the scroll, from its left
+       edge and about its baseline, so nothing in the list moves (D76). */
+    .spiral[data-on] .spiral__name {
+      transform-origin: 0 75%;
     }
     .spiral[data-on] .spiral__entry[data-current] .spiral__entry-head {
       color: var(--ink);
@@ -606,6 +625,28 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
     let lastK = '';
     const bodies = entries.map((el) => el.querySelector<HTMLElement>('.spiral__entry-body'));
     if (!track || entries.length < 2) return;
+    /* A title grows as its turn comes and shrinks again as the next one's does (owner, D96), with the
+       scroll like the staircase itself: full size when its step faces the reader, nothing a whole step
+       away. Only where the whole index is on screen (wide screens); on phones one caption shows at a time.
+       Written straight onto the title, only when the value changed (D89): two titles a frame at most. */
+    const GROW = 0.24;
+    const names = entries.map((el) => el.querySelector<HTMLElement>('.spiral__name'));
+    const index = window.matchMedia('(min-width: 64em)');
+    let grown: string[] = [];
+    const grow = (k: number) => {
+      names.forEach((el, i) => {
+        if (!el) return;
+        const near = Math.max(0, 1 - Math.abs(i - k));
+        const size = (1 + GROW * near * near * (3 - 2 * near)).toFixed(3);
+        if (grown[i] === size) return;
+        grown[i] = size;
+        el.style.transform = size === '1.000' ? '' : `scale(${size})`;
+      });
+    };
+    const ungrow = () => {
+      names.forEach((el) => el && (el.style.transform = ''));
+      grown = [];
+    };
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     // on: a tall screen, or a phone on its side that is at least 300px tall (D88: the staircase is no longer
@@ -656,6 +697,7 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
       const k = Math.min(steps, Math.max(-0.6, p * steps));
       const kk = k.toFixed(3);
       if (ring && kk !== lastK) ring.style.setProperty('--k', (lastK = kk));
+      if (index.matches) grow(k);
       setCurrent(Math.max(0, Math.round(k)));
     };
     const onScroll = () => {
@@ -683,6 +725,7 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
         window.removeEventListener('resize', onResize);
         ring?.style.removeProperty('--k');
         lastK = '';
+        ungrow();
         ['--detail-h', '--marker-y', '--marker-h'].forEach((v) => menu?.style.removeProperty(v));
         entries.forEach((el) => el.removeAttribute('data-current'));
         items.forEach((el) => el.removeAttribute('data-near'));
@@ -691,6 +734,10 @@ const nn = (i: number) => String(i + 1).padStart(2, '0');
     };
     still.addEventListener('change', apply);
     tall.addEventListener('change', apply);
+    index.addEventListener('change', () => {
+      ungrow();
+      onScroll();
+    });
     apply();
     // text is measured again once the web font is in, since it changes line lengths
     document.fonts?.ready.then(measure);

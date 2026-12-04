@@ -40,12 +40,13 @@
 
 ## Owner feedback received during the build (must be kept)
 
-Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D95.
+Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D96.
 
 0e. **One scroll, one section; no hard lines; menu at the right (D93–D95)**: a hand-over between the first three home sections
    never waits half-way for a second scroll (glide on mouse/trackpad/keys, the browser's snapping on touch); probes and tests
    that step through the scroll must load the page with `?handover=scrub`. Mist sections dissolve into the white ones beside
-   them (`--band-blend`). The five menu links stand at the right of the bar.
+   them (`--band-blend`). The five menu links stand at the right of the bar. The staircase index (wide screens) has lines
+   stepping from shortest to longest, and the title being read grows with the scroll (D96).
 0. **The clinic is in Victoria Island (Oniru), not Lagos Island** (D71). Never write that it is on or in Lagos Island, or
    "between" Victoria Island and Lekki. "Dermatologist in Lagos" (home) and "dermatologist in Lagos Island" (location page,
    as an area served) must both stay targeted; the lint and keyword tests enforce this. The location page is
