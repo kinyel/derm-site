@@ -171,11 +171,16 @@ const factory: SceneFactory = async (ctx) => {
     const arcSeg = tier === 2 ? 160 : 96;
     const TUBE = 0.105;
     const GAP = Math.PI * 0.44;
-    // light pink and glacier blue, as on the page: the fixed 400 tones, not the deep ones used for thin glass
-    const pink = glass({ tint: color('blush400'), opacity: 0.9, iri: 1.6, glow: 0.1 });
-    const blue = glass({ tint: color('glacier400'), opacity: 0.9, iri: 1.9, glow: 0.1 });
-    const pinkPearl = glass({ tint: color('blush400'), opacity: 0.96, iri: 2.6, glow: 0.12 });
-    const bluePearl = glass({ tint: color('glacier400'), opacity: 0.96, iri: 2.6, glow: 0.12 });
+    // light pink and glacier blue, as on the page: the fixed 400 tones, not the deep ones used for thin glass.
+    // Solid glass (owner, D97): mostly opaque where the tube faces the viewer, drawn from the front only and
+    // into the depth buffer, so the far side of a tube never shows through its face and where the two
+    // rings cross one passes cleanly in front of the other. As clear glass they read as hollow and, on a
+    // phone, broken.
+    const solid = { body: 0.84, side: THREE.FrontSide, depthWrite: true } as const;
+    const pink = glass({ tint: color('blush400'), opacity: 0.94, iri: 1.6, glow: 0.1, ...solid });
+    const blue = glass({ tint: color('glacier400'), opacity: 0.94, iri: 1.9, glow: 0.1, ...solid });
+    const pinkPearl = glass({ tint: color('blush400'), opacity: 0.98, iri: 2.6, glow: 0.12, ...solid });
+    const bluePearl = glass({ tint: color('glacier400'), opacity: 0.98, iri: 2.6, glow: 0.12, ...solid });
     const ringGeo = new THREE.TorusGeometry(1, TUBE, tubeSeg, arcSeg);
     const arcGeo = new THREE.TorusGeometry(1, TUBE, tubeSeg, arcSeg, Math.PI * 2 - GAP);
     const capGeo = new THREE.SphereGeometry(TUBE, tubeSeg, tubeSeg);

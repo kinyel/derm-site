@@ -129,10 +129,13 @@ function drawFade(alpha: number) {
   renderer.render(fadeScene, fadeCamera!);
 }
 
-/** Pixel ratio for the canvas: capped per tier, and by a pixel budget so a large window on a high-density
-    screen does not ask for nine million pixels a frame (5.2MP on the full tier, 3MP on lite). */
+/** Pixel ratio for the canvas: capped at 2, and by a pixel budget so a large window on a high-density
+    screen does not ask for nine million pixels a frame (5.2MP on the full tier, 3MP on lite). The lite tier
+    (phones) was capped at 1.5, which a 3× phone screen stretched to double size: with no edge smoothing the
+    hero's glass marks looked jagged and broken (owner, D97). A phone at 2× is about 1.3–1.6MP, well inside
+    the lite budget. */
 function maxDpr() {
-  const cap = tier === 2 ? 2 : 1.5;
+  const cap = 2;
   const budget = tier === 2 ? 5.2e6 : 3e6;
   const area = Math.max(1, (canvas?.clientWidth ?? 1) * (canvas?.clientHeight ?? 1));
   return Math.max(1, Math.min(window.devicePixelRatio || 1, cap, Math.sqrt(budget / area)));
@@ -386,7 +389,9 @@ export function startEngine(startTier: Tier) {
     renderer = new THREE.WebGLRenderer({
       canvas,
       alpha: true,
-      antialias: tier === 2 || still,
+      // Edge smoothing on every tier (D97): phones' tile-based graphics chips smooth edges at little cost,
+      // and without it thin glass tubes break into stair steps.
+      antialias: true,
       powerPreference: 'high-performance',
       stencil: false,
       preserveDrawingBuffer: still,

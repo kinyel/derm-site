@@ -85,7 +85,7 @@ void main(){
 
 const GLASS_FRAG = /* glsl */ `
 uniform vec3 uA; uniform vec3 uB; uniform vec3 uC; uniform vec3 uTint;
-uniform float uOpacity; uniform float uIri; uniform float uTime; uniform float uGlow; uniform float uReveal;
+uniform float uOpacity; uniform float uIri; uniform float uTime; uniform float uGlow; uniform float uReveal; uniform float uBody;
 varying vec3 vN; varying vec3 vV; varying vec2 vUv; varying vec3 vP;
 void main(){
   if (uReveal < 1.0 && vUv.x > uReveal) discard;
@@ -106,7 +106,7 @@ void main(){
   col = mix(vec3(lum), col, 1.28);                      // keep the colour sharp, not milky
   col += (spec + spec2) * vec3(1.0);
   col += uTint * uGlow;
-  float alpha = clamp(uOpacity * (0.46 + 0.54 * f) + spec + spec2 + uGlow * 0.6, 0.0, 1.0);
+  float alpha = clamp(uOpacity * (uBody + (1.0 - uBody) * f) + spec + spec2 + uGlow * 0.6, 0.0, 1.0);
   gl_FragColor = vec4(col, alpha);
   #include <colorspace_fragment>
 }`;
@@ -120,6 +120,9 @@ export interface GlassOptions {
   glow?: number;
   side?: THREE.Side;
   depthWrite?: boolean;
+  /** How solid the glass is where it faces the viewer, 0–1 (the rim is always strong). Default 0.46: clear
+      glass. The home hero's marks use more, so they read as solid objects on a phone (D97). */
+  body?: number;
 }
 
 export function glass(opts: GlassOptions = {}): THREE.ShaderMaterial {
@@ -137,6 +140,7 @@ export function glass(opts: GlassOptions = {}): THREE.ShaderMaterial {
       uWobble: { value: opts.wobble ?? 0 },
       uGlow: { value: opts.glow ?? 0 },
       uReveal: { value: 1 },
+      uBody: { value: opts.body ?? 0.46 },
     },
     transparent: true,
     depthWrite: opts.depthWrite ?? false,
