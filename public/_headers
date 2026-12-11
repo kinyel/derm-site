@@ -22,3 +22,16 @@
 
 /_styleguide/*
   X-Robots-Tag: noindex, nofollow
+
+# One address in Google (D98): the site is https://drocclinics.ng. The same build also answers on the
+# Cloudflare Pages addresses and on www; those copies tell search engines not to index them (every page's
+# canonical link already names drocclinics.ng). Redirect them in the Cloudflare dashboard as well
+# (docs/LAUNCH_CHECKLIST.md): a 301 is the stronger signal, and this stays as the safety net.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://www.drocclinics.ng/*
+  X-Robots-Tag: noindex

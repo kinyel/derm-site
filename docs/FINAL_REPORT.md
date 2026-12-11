@@ -188,7 +188,7 @@ The keyword map `docs/keywords.csv` has 938 rows.
 - social.linkedin — LinkedIn link
 - extras.parking — parking details at the clinic
 
-The site is currently built for the placeholder address `https://www.oc-clinics.example` because the domain is not set.
+The site is built for its live address, `https://drocclinics.ng` (D98).
 
 ## 5. Images still to supply
 

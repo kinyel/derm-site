@@ -13,7 +13,7 @@ import HomeFaq from '../components/home/HomeFaq.astro';
 import VisitHome from '../components/home/VisitHome.astro';
 import CtaBand from '../components/CtaBand.astro';
 import { clinic, experienceFragment } from '../data/clinic.ts';
-import { loadAll, paths, formatDate, isoDate } from '../lib/content.ts';
+import { loadAll, paths, formatDate, isoDate, homeUpdatedOn } from '../lib/content.ts';
 import { clinicSchema, faqSchema } from '../lib/schema.ts';
 
 const all = await loadAll();
@@ -24,7 +24,7 @@ const homeFaqs = all.faqs
   .slice(0, 6)
   .map((f) => ({ q: f.data.homeQ ?? f.data.q, a: f.data.homeA ?? f.data.a }));
 // The home page is assembled from the category pages and clinic FAQs, so it is as fresh as the newest of them (§14.1.8).
-const updatedOn = new Date(Math.max(...all.services.map((s) => s.data.updatedOn.getTime()), ...all.procedures.filter((p) => p.data.featured).map((p) => p.data.updatedOn.getTime())));
+const updatedOn = homeUpdatedOn(all); // also the sitemap's lastmod (D98)
 const specialties = [...new Set(all.services.map((s) => s.data.specialty))];
 const services = [
   ...all.services.map((s) => ({ name: s.data.title, url: paths.service(s.id) })),

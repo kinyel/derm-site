@@ -13,9 +13,10 @@ export const clinic = {
   shortName: 'Dr O.C Clinics',
   /** Names people may still search for; structured data only, never shown. */
   alsoKnownAs: ['O.C Clinics'],
-  domain: 'TODO: domain',
-  /** Used for canonicals, sitemaps and JSON-LD until `domain` is filled (see DECISIONS D2). */
-  placeholderOrigin: 'https://www.oc-clinics.example',
+  /** The live address and the one source for every absolute URL the site writes: canonicals, sitemaps,
+      robots.txt, Open Graph and Twitter tags, JSON-LD, llms.txt (owner, 10 December 2026, D98). The bare
+      domain over https; www redirects here (Cloudflare), and the Cloudflare Pages address is marked noindex. */
+  domain: 'drocclinics.ng',
 
   address: {
     displayed: '36 Chief Yesufu Abiodun Oniru Rd, Victoria Island, Lagos 101241',
@@ -117,12 +118,18 @@ export function listTodos(obj: unknown = clinic, path = ''): string[] {
   return out;
 }
 
+/* The site's origin, from `clinic.domain` (D98). SITE_URL can stand in for local experiments only: a build
+   on Cloudflare Pages (CF_PAGES is set there) always uses the domain, so a stray environment variable in the
+   project settings can never put another address into the live site. There is no placeholder any more: a
+   missing domain stops the build instead of shipping canonicals for a site that does not exist (the
+   placeholder `www.oc-clinics.example` was live until 10 December 2026). */
 export const origin: string = (() => {
-  const fromEnv = typeof process !== 'undefined' ? process.env.SITE_URL : undefined;
-  if (fromEnv) return fromEnv.replace(/\/$/, '');
+  const env = typeof process !== 'undefined' ? process.env : {};
   const d = known(clinic.domain);
-  if (!d) return clinic.placeholderOrigin;
-  return (d.startsWith('http') ? d : `https://${d}`).replace(/\/$/, '');
+  if (!d) throw new Error('clinic.domain is not set in src/data/clinic.ts: the site needs its live domain to write canonicals and sitemaps.');
+  const fromDomain = (d.startsWith('http') ? d : `https://${d}`).replace(/\/$/, '');
+  if (env.SITE_URL && !env.CF_PAGES) return env.SITE_URL.replace(/\/$/, '');
+  return fromDomain;
 })();
 
 export const clinicId = `${origin}/#clinic`;

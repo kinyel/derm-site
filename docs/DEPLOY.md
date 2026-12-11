@@ -9,7 +9,7 @@ The site has not been deployed. Everything below is ready; follow it when the cl
 
 ## Before the first deploy
 
-1. Set the real domain in `src/data/clinic.ts` (`domain`). Until then the build uses the placeholder `https://www.oc-clinics.example` for canonicals, sitemaps and structured data, and warns about it. `SITE_URL` in the environment overrides it.
+1. The domain is set: `drocclinics.ng` in `src/data/clinic.ts` (`domain`, D98). Canonicals, sitemaps, share cards and structured data use `https://drocclinics.ng`. `SITE_URL` in the environment overrides it (do not set it in Cloudflare).
 2. Fill the other `TODO:` facts and add images where you can. Neither blocks a deploy: missing facts are left out of the page, and missing images show the brand placeholder.
 3. Run the checks locally:
 
@@ -66,10 +66,10 @@ Pages project → **Custom domains** → add `www.yourdomain.com` and the bare d
 ## After the deploy
 
 1. Open the site on a phone and a laptop. Submit the contact form once.
-2. Check `https://YOUR-DOMAIN/robots.txt`, `/sitemap-index.xml` and `/llms.txt`.
+2. Run `node scripts/live-seo-check.mjs`: it checks robots.txt, the sitemaps, every page in them, the redirects and the 404 page on the live site.
 3. Paste the home page and one condition page into Google's Rich Results Test and the Schema.org validator.
 4. Run PageSpeed Insights on the home page and one condition page.
-5. Run `npm run indexnow` (with `INDEXNOW_KEY` set locally to the same value).
+5. Run `npm run indexnow` (the key file in `public/` is used; no setting needed).
 6. Work through `docs/LAUNCH_CHECKLIST.md`.
 
 ## Previewing the production build locally

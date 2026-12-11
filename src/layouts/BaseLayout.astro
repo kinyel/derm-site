@@ -73,7 +73,11 @@ const clarity = import.meta.env.PUBLIC_CLARITY_ID;
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    {
+      /* Indexable pages say so explicitly and allow large image previews and full snippets, which Google
+         needs for image-rich results and Discover (D98). */
+      noindex ? <meta name="robots" content="noindex, nofollow" /> : <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    }
     <link rel="preload" href={font400Url} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={font500Url} as="font" type="font/woff2" crossorigin />
     <meta name="theme-color" content={tokens().night} />

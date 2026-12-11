@@ -1,18 +1,20 @@
 // npm run indexnow — pings IndexNow (Bing, Yandex and partners) with every URL in the built sitemaps.
-// Run AFTER a deploy. Needs INDEXNOW_KEY in the environment (the build writes /{key}.txt).
+// Run AFTER a deploy. The key is the 32-character file in public/ ({key}.txt, served at the site's root);
+// INDEXNOW_KEY in the environment overrides it. IndexNow keys are public by design (D98).
 import fs from 'node:fs';
 import path from 'node:path';
 import { dist, requireDist } from './lib.mjs';
 import { origin } from '../src/data/clinic.ts';
 
 requireDist();
-const key = process.env.INDEXNOW_KEY;
+const keyFile = fs.readdirSync(dist).find((f) => /^[0-9a-f]{32}\.txt$/.test(f));
+const key = process.env.INDEXNOW_KEY || keyFile?.replace(/\.txt$/, '');
 if (!key) {
-  console.error('Set INDEXNOW_KEY (the same value used at build time) before running this.');
+  console.error('No IndexNow key: add public/{32 hex characters}.txt containing those characters, or set INDEXNOW_KEY.');
   process.exit(1);
 }
 if (origin.endsWith('.example')) {
-  console.error('The site still uses the placeholder domain. Set the real domain in src/data/clinic.ts (or SITE_URL) and rebuild first.');
+  console.error('The site is not built for a real domain. Check domain in src/data/clinic.ts and rebuild first.');
   process.exit(1);
 }
 const urls = fs

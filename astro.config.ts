@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
-import { origin, listTodos, extraTodos, isTodo, clinic } from './src/data/clinic.ts';
+import { origin, listTodos, extraTodos } from './src/data/clinic.ts';
 import { remarkFacts, remarkCallouts, rehypePolish } from './src/lib/markdown-plugins.ts';
 
 const isDev = process.argv.includes('dev');
@@ -20,11 +20,12 @@ function factWarnings() {
   return {
     name: 'oc-fact-warnings',
     hooks: {
-      'astro:build:start': ({ logger }: { logger: { warn: (m: string) => void } }) => {
+      'astro:build:start': ({ logger }: { logger: { warn: (m: string) => void; info: (m: string) => void } }) => {
         const todos = [...listTodos(), ...extraTodos()];
-        if (isTodo(clinic.domain) && !process.env.SITE_URL) {
-          logger.warn(`Domain not set: using placeholder ${origin} for canonicals, sitemaps and JSON-LD.`);
+        if (process.env.CF_PAGES && process.env.SITE_URL && process.env.SITE_URL.replace(/\/$/, '') !== origin) {
+          logger.warn(`SITE_URL (${process.env.SITE_URL}) is set in the Cloudflare Pages project and ignored: the site is built for ${origin} (src/data/clinic.ts). Remove the variable to silence this.`);
         }
+        logger.info(`Absolute URLs (canonicals, sitemaps, JSON-LD) use ${origin}`);
         if (todos.length) {
           logger.warn(`${todos.length} clinic facts are still TODO in src/data/clinic.ts:`);
           todos.forEach((t) => logger.warn(`  · ${t}`));

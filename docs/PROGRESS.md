@@ -8,8 +8,8 @@
 >   is the owner's other project. The owner watches the preview live, so colour/design changes show at once.
 > - The owner often works in their own Chrome on the dev URL, so the app's preview pane can be hidden; screenshots from a
 >   hidden pane are frozen on the first frame. Use `scripts/shot.mjs` (below) and read the PNGs instead.
-> - The site is deployed by the owner at https://derm-site.pages.dev (Cloudflare Pages, built from GitHub `kinyel/derm-site`,
->   branch `main`). Commit or push ONLY when the owner asks in that message. After a deploy, run
+> - The site is live at **https://drocclinics.ng** (Cloudflare Pages project `derm-site`, also at https://derm-site.pages.dev; built
+>   from GitHub `kinyel/derm-site`, branch `main`; domain set in `clinic.ts`, D98). After a deploy run `node scripts/live-seo-check.mjs`. Commit or push ONLY when the owner asks in that message. After a deploy, run
 >   `node scripts/compare-live.mjs https://derm-site.pages.dev` to see exactly what differs from the local build.
 >   Never add an inline script: the live Content-Security-Policy refuses it (D84); the build and the tests now enforce this.
 > - **Check looks on the BUILT site, not only the dev preview.** The preview does not minify CSS, does not apply the security
@@ -40,7 +40,7 @@
 
 ## Owner feedback received during the build (must be kept)
 
-Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D96.
+Latest first; the newest instruction wins where two differ. Full reasoning in DECISIONS D23, D30–D38, D60–D98.
 
 0e. **One scroll, one section; no hard lines; menu at the right (D93–D95)**: a hand-over between the first three home sections
    never waits half-way for a second scroll (glide on mouse/trackpad/keys, the browser's snapping on touch); probes and tests

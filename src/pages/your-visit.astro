@@ -11,12 +11,13 @@ import CtaBand from '../components/CtaBand.astro';
 import Trust from '../components/Trust.astro';
 import { clinic } from '../data/clinic.ts';
 import { pageSchema, faqSchema } from '../lib/schema.ts';
+import { pageUpdated } from '../data/page-dates.ts';
 
 const path = '/your-visit/';
 const crumbs = [{ label: 'Your visit', href: path }];
 const seoTitle = 'Your Visit: What to Expect at the Clinic';
 const description = `What happens at a consultation at ${clinic.name}, Lagos: how to prepare, what to bring, tests, aftercare, follow-up, progress photographs and referrals.`;
-const updatedOn = new Date('2026-11-22');
+const updatedOn = pageUpdated.yourVisit; // also the sitemap's lastmod (D98)
 const steps = [
   { t: 'Book', x: 'Message us on WhatsApp, call, or send the form. Tell us briefly what the consultation is about and whether you would like to come in or be seen online. We confirm a time with you.' },
   { t: 'Consultation', x: 'The doctor asks about your symptoms, your health, your medicines and the products you use, then examines the area. A full skin check means undressing to your underwear; you can ask for a chaperone.' },

@@ -2,11 +2,36 @@
 
 For the clinic. Work top to bottom. Nothing here is done by the website build; these are the steps outside the site that decide whether the Priority 50 keywords rank.
 
-Replace `YOUR-DOMAIN` with the real domain once it is set in `src/data/clinic.ts`.
+The site's address is **https://drocclinics.ng** (set in `src/data/clinic.ts`, DECISIONS D98). Every canonical link, sitemap,
+share card and piece of structured data uses it.
+
+## 0. Now that the site is live (10 December 2026)
+
+The same site also answers at `https://www.drocclinics.ng` and `https://derm-site.pages.dev`. Each of those copies is
+already marked `noindex` and every page names `drocclinics.ng` as its canonical address, so Google will not index them.
+A permanent redirect is the stronger signal and sends visitors (and any links) to the right address. In Cloudflare:
+
+- [ ] **www → drocclinics.ng.** Select the `drocclinics.ng` zone → Rules → Redirect Rules → Create rule → choose the
+      template "Redirect from WWW to root" → Deploy. (Status code 301, preserve query string.)
+- [ ] **derm-site.pages.dev → drocclinics.ng.** Account home → Bulk Redirects → create a list with one entry: source
+      `derm-site.pages.dev`, target `https://drocclinics.ng`, status 301, with "Preserve query string", "Subpath matching"
+      and "Preserve path suffix" ticked. Leave "Include subdomains" unticked, so preview builds of other branches still
+      open. Then create a Bulk Redirect rule that uses the list.
+- [ ] Check: `node scripts/live-seo-check.mjs` reads the live sitemaps and checks every page, robots.txt, the
+      redirects and the 404 page. It should end with "No problems".
+- [ ] Google Search Console → Add property → **Domain** → `drocclinics.ng` → verify (Search Console offers to add the
+      DNS record in Cloudflare for you) → Sitemaps → submit `sitemap-index.xml`.
+- [ ] URL Inspection → `https://drocclinics.ng/` → Request indexing; then the location page
+      `https://drocclinics.ng/dermatologist-victoria-island-lekki/`, then the rest of the Priority 50 over the next days
+      (section 6).
+- [ ] Bing Webmaster Tools → Import from Google Search Console. Then run `npm run indexnow` once to notify Bing and the
+      other IndexNow engines of every page (the key file is already part of the site).
+- [ ] Google Business Profile → Website: `https://drocclinics.ng/?utm_source=google&utm_medium=organic&utm_campaign=gbp`
+      (section 4 has the rest).
 
 ## 1. Before the site goes live
 
-- [ ] Fill every `TODO:` fact in `src/data/clinic.ts` (the list is in `docs/FINAL_REPORT.md` and printed by `npm run build`). The most important for ranking: domain, the lead dermatologist's name and qualifications, Google Maps link, latitude and longitude, email.
+- [ ] Fill every `TODO:` fact in `src/data/clinic.ts` (the list is in `docs/FINAL_REPORT.md` and printed by `npm run build`). The most important for ranking: the lead dermatologist's name and qualifications, the Google Business Profile link, the Google Maps link, latitude and longitude, email, and the Instagram, Facebook and LinkedIn links (these become `sameAs` in the structured data, which ties the site to the clinic's profiles).
 - [ ] Add the images listed in `docs/IMAGES_NEEDED.md` and run `npm run images:refresh`.
 - [ ] Have the clinic's lawyer read the five legal pages (privacy policy, terms, cookie policy, medical disclaimer, editorial policy).
 - [ ] Have the lead dermatologist review the medical pages. When a page has been reviewed, add `reviewedBy` and `reviewedOn` to that page in Keystatic; the review line then appears on the page.
@@ -24,9 +49,9 @@ The site uses **+234 707 529 5021**. Instagram currently lists **+234 915 462 22
 
 ## 3. Search engines
 
-- [ ] Google Search Console: add the domain property, verify by DNS, submit `https://YOUR-DOMAIN/sitemap-index.xml`.
+- [ ] Google Search Console: add the domain property, verify by DNS, submit `https://drocclinics.ng/sitemap-index.xml` (section 0).
 - [ ] Bing Webmaster Tools: add the site (it can import from Search Console), submit the same sitemap.
-- [ ] IndexNow: set `INDEXNOW_KEY` in Cloudflare Pages, redeploy, then run `npm run indexnow` once. It notifies Bing and others of every URL.
+- [ ] IndexNow: run `npm run indexnow` after each deploy that adds or changes pages. It notifies Bing and others of every URL. The key file (`public/{key}.txt`) is part of the site.
 - [ ] Request indexing for each of the 50 owner URLs: Search Console → URL Inspection → paste the URL → Request indexing. The table in section 6 has a tick box per keyword. Google limits requests per day, so spread them over a few days, home and location page first.
 
 ## 4. Google Business Profile
@@ -34,8 +59,8 @@ The site uses **+234 707 529 5021**. Instagram currently lists **+234 915 462 22
 - [ ] Address: enter it exactly as on the website, in **Victoria Island**. Do not put "Lagos Island" in the business name, address or category: a name stuffed with a place the clinic is not in can get a profile suspended.
 - [ ] Description: say where the clinic is (Oniru, Victoria Island) and who comes to it, for example "for patients from Victoria Island, Lekki, Ikoyi and Lagos Island". That is how the profile supports the search "dermatologist in Lagos Island" truthfully. Seed one Q&A: "Is there a dermatologist near Lagos Island?" and answer it from the location page.
 - [ ] Primary category: **Dermatologist**. Add secondary categories only where they match real services (for example Skin care clinic, Laser hair removal service, Hair removal service, Internist).
-- [ ] Website link: `https://YOUR-DOMAIN/?utm_source=google&utm_medium=organic&utm_campaign=gbp`
-- [ ] Appointment link: `https://YOUR-DOMAIN/book-appointment/?utm_source=google&utm_medium=organic&utm_campaign=gbp`; add the WhatsApp link as the chat option.
+- [ ] Website link: `https://drocclinics.ng/?utm_source=google&utm_medium=organic&utm_campaign=gbp`
+- [ ] Appointment link: `https://drocclinics.ng/book-appointment/?utm_source=google&utm_medium=organic&utm_campaign=gbp`; add the WhatsApp link as the chat option.
 - [ ] Services: add each service in the table in section 6 with the description shown and its page URL. Do not add prices.
 - [ ] Photos: upload real photographs of the exterior, reception, treatment rooms and team. Add new ones every month.
 - [ ] Posts: one a week. Rotate through the priority services in the order of the table (week 1 = #9, week 2 = #10, and so on; home and location keywords are covered by the profile itself). Each post links to its page. When a new article is published, post it that week.

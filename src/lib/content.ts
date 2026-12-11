@@ -27,6 +27,12 @@ function filled<T extends { data: unknown }>(entries: T[]): T[] {
   return entries.map((e) => ({ ...e, data: fillDeep(e.data) }));
 }
 
+/** The home page is assembled from the category pages and clinic FAQs, so it is as fresh as the newest
+    category or featured procedure (§14.1.8). Shown on the page and used as the sitemap's lastmod (D98). */
+export function homeUpdatedOn(all: All): Date {
+  return new Date(Math.max(...all.services.map((s) => s.data.updatedOn.getTime()), ...all.procedures.filter((p) => p.data.featured).map((p) => p.data.updatedOn.getTime())));
+}
+
 export function loadAll(): Promise<All> {
   cache ??= (async () => {
     const [services, procedures, conditions, articles, faqs] = await Promise.all([

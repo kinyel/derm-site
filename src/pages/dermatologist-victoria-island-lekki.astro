@@ -18,13 +18,14 @@ import Trust from '../components/Trust.astro';
 import { clinic, extras, experienceStatement, knownList, known, telHref, whatsappHref, directionsHref, leadPath } from '../data/clinic.ts';
 import { loadAll, paths, topConditions } from '../lib/content.ts';
 import { pageSchema, faqSchema, clinicSchema } from '../lib/schema.ts';
+import { pageUpdated } from '../data/page-dates.ts';
 
 const all = await loadAll();
 const path = '/dermatologist-victoria-island-lekki/';
 const crumbs = [{ label: 'Find the clinic', href: path }];
 const seoTitle = 'Dermatologist in Lekki & Victoria Island';
 const description = `Dermatologist in Lekki and Victoria Island: ${clinic.name} is a skin clinic for Lekki, Ikoyi and Lagos Island, in ${clinic.address.neighbourhood}. Address, hours and directions.`;
-const updatedOn = new Date('2026-11-22');
+const updatedOn = pageUpdated.location; // also the sitemap's lastmod (D98)
 const landmarks = knownList(clinic.landmarks);
 const parking = known(extras.parking);
 const street = clinic.address.streetAddress.replace(/^\d+\s*/, '');
